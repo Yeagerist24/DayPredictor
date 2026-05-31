@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DayPredictor — Quantum Fortune Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Orbitron:wght@600;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #030508;
+      --bg-panel: #0a0f14;
+      --text: #c8f0e8;
+      --muted: #5a7a72;
+      --green: #00ff9c;
+      --green-dim: #00ff9c33;
+      --cyan: #00d4ff;
+      --red: #ff3d5a;
+      --yellow: #ffd93d;
+      --border: #1a3a32;
+      --font-mono: "JetBrains Mono", ui-monospace, monospace;
+      --font-display: "Orbitron", sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: var(--font-mono);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+    .scanlines {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.12) 2px, rgba(0,0,0,0.12) 4px);
+      opacity: 0.4;
+    }
+    .glow-orb { position: fixed; border-radius: 50%; filter: blur(80px); pointer-events: none; }
+    .glow-orb--1 { width: 400px; height: 400px; background: var(--green); top: -120px; right: -80px; opacity: 0.35; }
+    .glow-orb--2 { width: 300px; height: 300px; background: var(--cyan); bottom: -60px; left: -60px; opacity: 0.2; }
+    .app { width: min(560px, 92%); margin: 0 auto; padding: 3rem 0 2rem; position: relative; z-index: 1; }
+    .header { text-align: center; margin-bottom: 2rem; }
+    .badge {
+      display: inline-block; font-size: 0.65rem; letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--green); border: 1px solid var(--green-dim); padding: 0.25rem 0.6rem; border-radius: 2px; margin-bottom: 0.75rem;
+    }
+    .title { font-family: var(--font-display); font-size: clamp(1.8rem, 6vw, 2.4rem); font-weight: 800; letter-spacing: 0.06em; }
+    .title span { color: var(--green); text-shadow: 0 0 24px var(--green-dim); }
+    .subtitle { margin-top: 0.5rem; color: var(--muted); font-size: 0.85rem; }
+    .panel { animation: fadeUp 0.5s ease; }
+    .panel.hidden { display: none; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+    .panel--start { text-align: center; }
+    .field { display: block; text-align: left; margin-bottom: 1.25rem; }
+    .field span { display: block; font-size: 0.7rem; color: var(--muted); margin-bottom: 0.4rem; text-transform: uppercase; letter-spacing: 0.08em; }
+    .field input {
+      width: 100%; padding: 0.85rem 1rem; background: var(--bg-panel); border: 1px solid var(--border);
+      border-radius: 4px; color: var(--green); font-family: inherit; font-size: 0.95rem; outline: none;
+    }
+    .field input:focus { border-color: var(--green); box-shadow: 0 0 0 2px var(--green-dim); }
+    .field input::placeholder { color: var(--muted); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; padding: 0.9rem 1.8rem;
+      font-family: var(--font-display); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.1em;
+      text-transform: uppercase; border: none; border-radius: 4px; cursor: pointer; transition: transform 0.15s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn--primary { background: var(--green); color: var(--bg); width: 100%; }
+    .btn--primary:hover { filter: brightness(1.1); }
+    .btn--secondary { margin-top: 1.25rem; background: transparent; color: var(--cyan); border: 1px solid var(--cyan); width: 100%; }
+    .btn--secondary:hover { background: rgba(0, 212, 255, 0.08); }
+    .hint { margin-top: 1rem; font-size: 0.7rem; color: var(--muted); }
+    .terminal { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; box-shadow: 0 0 40px rgba(0,255,156,0.06); }
+    .terminal__bar { display: flex; align-items: center; gap: 6px; padding: 0.6rem 0.85rem; background: #060a0d; border-bottom: 1px solid var(--border); }
+    .dot { width: 10px; height: 10px; border-radius: 50%; }
+    .dot--red { background: var(--red); }
+    .dot--yellow { background: var(--yellow); }
+    .dot--green { background: var(--green); }
+    .terminal__title { margin-left: 0.5rem; font-size: 0.65rem; color: var(--muted); }
+    .terminal__body { padding: 1rem; min-height: 280px; }
+    .terminal__log { font-size: 0.72rem; line-height: 1.7; color: var(--green); white-space: pre-wrap; word-break: break-word; min-height: 160px; max-height: 200px; overflow-y: auto; }
+    .terminal__log .err { color: var(--red); }
+    .terminal__log .warn { color: var(--yellow); }
+    .terminal__log .info { color: var(--cyan); }
+    .terminal__log .ok { color: var(--green); }
+    .progress-wrap { margin-top: 1rem; }
+    .progress-label { display: flex; justify-content: space-between; font-size: 0.65rem; color: var(--muted); margin-bottom: 0.4rem; }
+    #progressText { color: var(--green); }
+    .progress-track { height: 6px; background: #0d1512; border-radius: 3px; overflow: hidden; }
+    .progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--green), var(--cyan)); border-radius: 3px; transition: width 0.15s linear; box-shadow: 0 0 12px var(--green-dim); }
+    .result-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px; padding: 1.5rem; box-shadow: 0 0 50px rgba(0,255,156,0.05); }
+    .result-label { font-size: 0.6rem; letter-spacing: 0.2em; color: var(--red); margin-bottom: 0.5rem; }
+    .result-greeting { font-family: var(--font-display); font-size: 1.1rem; margin-bottom: 1.25rem; color: var(--cyan); }
+    .result-meter { display: grid; grid-template-columns: 4rem 1fr 2.5rem; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; font-size: 0.7rem; color: var(--muted); }
+    .meter-track { height: 8px; background: #0d1512; border-radius: 4px; overflow: hidden; }
+    .meter-fill { height: 100%; width: 0%; border-radius: 4px; transition: width 1s ease-out; }
+    .meter-fill--luck { background: var(--green); }
+    .meter-fill--chaos { background: var(--yellow); }
+    .meter-value { text-align: right; color: var(--text); }
+    .result-text { margin: 1.25rem 0 0.75rem; font-size: 0.9rem; line-height: 1.7; }
+    .result-tips { list-style: none; font-size: 0.75rem; color: var(--muted); }
+    .result-tips li { padding: 0.35rem 0 0.35rem 1rem; border-left: 2px solid var(--border); margin-bottom: 0.35rem; }
+    .result-tips li::before { content: "› "; color: var(--green); }
+    .result-footer { margin-top: 1rem; font-size: 0.65rem; color: var(--muted); font-style: italic; }
+    .footer { text-align: center; padding: 2rem; font-size: 0.65rem; color: var(--muted); position: relative; z-index: 1; }
+    @media (max-width: 400px) { .result-meter { grid-template-columns: 3.5rem 1fr 2rem; font-size: 0.65rem; } }
+  </style>
+</head>
+<body>
+  <div class="scanlines" aria-hidden="true"></div>
+  <div class="glow-orb glow-orb--1" aria-hidden="true"></div>
+  <div class="glow-orb glow-orb--2" aria-hidden="true"></div>
+
+  <main class="app">
+    <header class="header">
+      <p class="badge">v3.7.1 — unauthorized access enabled</p>
+      <h1 class="title">Day<span>Predictor</span></h1>
+      <p class="subtitle">We hack the timeline so you don't have to.</p>
+    </header>
+
+    <section id="startScreen" class="panel panel--start">
+      <label class="field">
+        <span>enter your codename ;)</span>
+        <input type="text" id="nameInput" placeholder="arisu_alice11" maxlength="24" autocomplete="nickname" />
+      </label>
+      <button type="button" id="predictBtn" class="btn btn--primary">Predict my day</button>
+      <p class="hint">Warning: results are 100% scientifically unverified.</p>
+    </section>
+
+    <section id="loadingScreen" class="panel panel--loading hidden" aria-live="polite">
+      <div class="terminal">
+        <div class="terminal__bar">
+          <span class="dot dot--red"></span>
+          <span class="dot dot--yellow"></span>
+          <span class="dot dot--green"></span>
+          <span class="terminal__title">root@daypredictor — bash</span>
+        </div>
+        <div class="terminal__body">
+          <pre id="terminalLog" class="terminal__log"></pre>
+          <div class="progress-wrap">
+            <div class="progress-label">
+              <span id="progressText">0%</span>
+              <span id="currentStep">Initializing...</span>
+            </div>
+            <div class="progress-track">
+              <div id="progressBar" class="progress-fill"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="resultScreen" class="panel panel--result hidden">
+      <div class="result-card">
+        <p class="result-label">CLASSIFIED PREDICTION</p>
+        <h2 id="resultGreeting" class="result-greeting"></h2>
+        <div class="result-meter">
+          <span>Luck</span>
+          <div class="meter-track"><div id="luckBar" class="meter-fill meter-fill--luck"></div></div>
+          <span id="luckValue" class="meter-value">—</span>
+        </div>
+        <div class="result-meter">
+          <span>Chaos</span>
+          <div class="meter-track"><div id="chaosBar" class="meter-fill meter-fill--chaos"></div></div>
+          <span id="chaosValue" class="meter-value">—</span>
+        </div>
+        <p id="resultPrediction" class="result-text"></p>
+        <ul id="resultTips" class="result-tips"></ul>
+        <p id="resultFooter" class="result-footer"></p>
+      </div>
+      <button type="button" id="againBtn" class="btn btn--secondary">Run another scan</button>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>No NASA systems were harmed. Probably.</p>
+  </footer>
+
+  <script>
+    const LOADING_STEPS = [
+      { text: "Booting quantum fortune engine...", delay: 400 },
+      { text: "Bypassing securty system...", delay: 350, className: "warn" },
+      { text: "Hacking NASA mainframe...", delay: 900, className: "err" },
+      { text: "NASA: 'please stop' — ignored.", delay: 500, className: "ok" },
+      { text: "Contacting aliens on channel 7...", delay: 700, className: "info" },
+      { text: "Aliens busy. Leaving voicemail.", delay: 450 },
+      { text: "Syncing with the multiverse...", delay: 600 },
+      { text: "Downloading your aura from the cloud...", delay: 550 },
+      { text: "Decrypting tomorrow's vibes...", delay: 650 },
+      { text: "Bribing the horoscope server...", delay: 500, className: "warn" },
+      { text: "Reading tea leaves via satellite...", delay: 600 },
+      { text: "delay just bcz u broke my heart...", delay: 550 },
+      { text: "Compiling destiny.dll...", delay: 700 },
+      { text: "Patching reality.exe...", delay: 500, className: "info" },
+      { text: "Finalizing prediction matrix...", delay: 400, className: "ok" },
+    ];
+
+    const PREDICTIONS = [
+      "Today is a {vibe} day. The universe scheduled one plot twist around 3 PM.",
+      "Expect {vibe} energy. Someone will text you 'lol' with deadly seriousness.",
+      "Your day rating: {vibe}. Coffee will be your most reliable ally.",
+      "The stars say: {vibe}. Avoid making big decisions before your second snack.",
+      "Forecast: {vibe}. A random song will fix your mood for exactly 4 minutes.",
+      "Today hits different — specifically, {vibe}. Wear something with pockets.",
+      "Prediction locked: {vibe}. You will find something in your pocket you forgot about.",
+      "Timeline analysis complete. Mood: {vibe}. Luck peaks when you don't check the clock.",
+    ];
+
+    const VIBES = [
+      "chaotically good", "suspiciously calm", "main-character", "mildly unhinged",
+      "productively lazy", "accidentally iconic", "weirdly lucky", "cosmically average (in a good way)",
+    ];
+
+    const TIPS = [
+      "Drink water before the universe sends a test.",
+      "Reply 'haha' to one message you don't understand.",
+      "Take the scenic route — even if it's the hallway.",
+      "If something breaks, call it 'character development'.",
+      "Send one nice text. Karma runs on Wi-Fi.",
+      "Don't fight the urge to reorganize one drawer.",
+      "Say yes to something small and silly.",
+      "Blame Mercury only if it makes you laugh.",
+    ];
+
+    const FOOTERS = [
+      "Data sourced from: vibes, rumors, and one raccoon.",
+      "Accuracy: legally distinct from science.",
+      "NASA has been notified. They are not amused.",
+      "Your prediction will self-destruct at midnight. Psych.",
+      "Certified by the Department of Probably Fine.",
+    ];
+
+    const startScreen = document.getElementById("startScreen");
+    const loadingScreen = document.getElementById("loadingScreen");
+    const resultScreen = document.getElementById("resultScreen");
+    const nameInput = document.getElementById("nameInput");
+    const predictBtn = document.getElementById("predictBtn");
+    const againBtn = document.getElementById("againBtn");
+    const terminalLog = document.getElementById("terminalLog");
+    const progressBar = document.getElementById("progressBar");
+    const progressText = document.getElementById("progressText");
+    const currentStep = document.getElementById("currentStep");
+    const resultGreeting = document.getElementById("resultGreeting");
+    const resultPrediction = document.getElementById("resultPrediction");
+    const resultTips = document.getElementById("resultTips");
+    const resultFooter = document.getElementById("resultFooter");
+    const luckBar = document.getElementById("luckBar");
+    const chaosBar = document.getElementById("chaosBar");
+    const luckValue = document.getElementById("luckValue");
+    const chaosValue = document.getElementById("chaosValue");
+
+    function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+
+    function pickMany(arr, count) {
+      const copy = [...arr];
+      const out = [];
+      for (let i = 0; i < count && copy.length; i++) {
+        const idx = Math.floor(Math.random() * copy.length);
+        out.push(copy.splice(idx, 1)[0]);
+      }
+      return out;
+    }
+
+    function show(screen) {
+      startScreen.classList.add("hidden");
+      loadingScreen.classList.add("hidden");
+      resultScreen.classList.add("hidden");
+      screen.classList.remove("hidden");
+    }
+
+    function logLine(text, className = "") {
+      const span = document.createElement("span");
+      if (className) span.className = className;
+      span.textContent = "> " + text + "\n";
+      terminalLog.appendChild(span);
+      terminalLog.scrollTop = terminalLog.scrollHeight;
+    }
+
+    function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+
+    async function runLoadingSequence() {
+      terminalLog.textContent = "";
+      progressBar.style.width = "0%";
+      progressText.textContent = "0%";
+      const total = LOADING_STEPS.length;
+      for (let i = 0; i < total; i++) {
+        const step = LOADING_STEPS[i];
+        currentStep.textContent = step.text;
+        logLine(step.text, step.className || "");
+        const pct = Math.round(((i + 1) / total) * 100);
+        progressBar.style.width = pct + "%";
+        progressText.textContent = pct + "%";
+        await sleep(step.delay);
+      }
+    }
+
+    function buildResult(name) {
+      const vibe = pick(VIBES);
+      const prediction = pick(PREDICTIONS).replace("{vibe}", vibe);
+      const luck = Math.floor(Math.random() * 61) + 25;
+      const chaos = Math.floor(Math.random() * 81) + 10;
+      const tips = pickMany(TIPS, 3);
+      const greeting = name
+        ? "Agent " + name + ", your day has been decoded."
+        : "Anonymous agent, your day has been decoded.";
+      return { greeting, prediction, luck, chaos, tips, footer: pick(FOOTERS) };
+    }
+
+    function showResult(data) {
+      resultGreeting.textContent = data.greeting;
+      resultPrediction.textContent = data.prediction;
+      resultFooter.textContent = data.footer;
+      resultTips.innerHTML = "";
+      data.tips.forEach((tip) => {
+        const li = document.createElement("li");
+        li.textContent = tip;
+        resultTips.appendChild(li);
+      });
+      luckBar.style.width = "0%";
+      chaosBar.style.width = "0%";
+      luckValue.textContent = "—";
+      chaosValue.textContent = "—";
+      show(resultScreen);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          luckBar.style.width = data.luck + "%";
+          chaosBar.style.width = data.chaos + "%";
+          luckValue.textContent = data.luck + "%";
+          chaosValue.textContent = data.chaos + "%";
+        });
+      });
+    }
+
+    async function startPrediction() {
+      const name = nameInput.value.trim();
+      predictBtn.disabled = true;
+      show(loadingScreen);
+      await runLoadingSequence();
+      showResult(buildResult(name));
+      predictBtn.disabled = false;
+    }
+
+    predictBtn.addEventListener("click", startPrediction);
+    nameInput.addEventListener("keydown", (e) => { if (e.key === "Enter") startPrediction(); });
+    againBtn.addEventListener("click", () => { show(startScreen); nameInput.focus(); });
+  </script>
+</body>
+</html>
